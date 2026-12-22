@@ -46,18 +46,19 @@ def post_detail(request, post_id):
         Post.objects.select_related('author', 'category', 'location'),
         id=post_id,
     )
-    if post.author != request.user and (
-        not post.is_published
-        or post.pub_date > now()
-        or not post.category
-        or not post.category.is_published
-    ):
+    is_post_published = (
+        post.is_published
+        and post.pub_date <= now()
+        and post.category is not None
+        and post.category.is_published
+    )
+    if post.author != request.user and not is_post_published:
         post = get_object_or_404(
             filtered_select_posts(Post.objects),
             id=post_id,
         )
 
-    form = CommentForm()
+    form = CommentForm() if is_post_published else None
     comments = post.comments.select_related('author')
     return render(
         request,
@@ -153,7 +154,10 @@ def delete_post(request, post_id):
 
 @login_required
 def add_comment(request, post_id):
-    post = get_object_or_404(Post, id=post_id)
+    post = get_object_or_404(
+        filtered_select_posts(Post.objects),
+        id=post_id,
+    )
     form = CommentForm(request.POST or None)
     if form.is_valid():
         comment = form.save(commit=False)
